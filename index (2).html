@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>撮影ボード（傾斜つき）</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; margin:0; padding:0; }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
+    background: #ffffff; color: #000000;
+    display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+    -webkit-user-select: none; user-select: none;
+  }
+  .top { flex: 0 0 auto; padding: 10px 12px 6px; text-align: center; border-bottom: 3px solid #000; }
+  .date { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.2; }
+  .face { font-size: 26px; font-weight: 800; margin-top: 2px; color: #b5443a; }
+  .face .label { font-size: 15px; color:#555; font-weight:600; }
+  .mid { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; align-items: center; border-bottom: 3px solid #000; padding: 4px; }
+  .nowlabel { font-size: 15px; font-weight: 700; color:#333; }
+  .clock { font-size: 13vw; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.0; }
+  .slope { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; align-items: center; border-bottom: 3px solid #000; padding: 4px; background:#f3f6f9; }
+  .slopelabel { font-size: 15px; font-weight:700; color:#333; }
+  .slopeval { font-size: 12vw; font-weight: 800; font-variant-numeric: tabular-nums; line-height:1.0; }
+  .slopesub { font-size: 15px; font-weight:700; margin-top:2px; }
+  .slopesub.ok { color:#2e7d32; }
+  .slopesub.bad { color:#b5443a; }
+  .slopesub.flat { color:#b5760a; }
+  .permit { font-size: 14px; font-weight:700; color:#1f5f8b; text-decoration: underline; padding: 8px; }
+  .bottom { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; align-items: center; background: #1f5f8b; color: #fff; padding: 4px; }
+  .elapsedlabel { font-size: 15px; font-weight: 700; opacity: 0.9; }
+  .elapsed { font-size: 14vw; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.0; }
+  .elapsedsub { font-size: 14px; opacity: 0.85; margin-top: 1px; }
+  .bar { flex: 0 0 auto; display: flex; gap: 6px; padding: 7px; background: #eef1f4; }
+  .bar button { flex: 1; padding: 12px 4px; font-size: 14px; font-weight: 700; border: none; border-radius: 10px; background: #1f5f8b; color: #fff; font-family: inherit; }
+  .bar button.ghost { background: #c9d2da; color:#1c2530; }
+  .bar button.warn { background: #b5443a; }
+  .bar button:active { opacity: 0.8; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: none; align-items: center; justify-content: center; padding: 24px; z-index: 20; }
+  .modal.show { display: flex; }
+  .modal-box { background: #fff; border-radius: 16px; padding: 20px; width: 100%; max-width: 320px; text-align: center; }
+  .modal-box p { font-size: 16px; font-weight:700; margin-bottom: 12px; }
+  .modal-box input { width: 100%; font-size: 22px; text-align: center; padding: 12px; border: 2px solid #1f5f8b; border-radius: 10px; font-family: inherit; }
+  .modal-box .mbtns { display:flex; gap:8px; margin-top:14px; }
+  .modal-box .mbtns button { flex:1; padding:13px; font-size:15px; font-weight:700; border:none; border-radius:10px; font-family:inherit; }
+  .modal-box .ok { background:#1f5f8b; color:#fff; }
+  .modal-box .cancel { background:#eef1f4; color:#1c2530; }
+</style>
+</head>
+<body>
+  <div class="top" id="faceArea">
+    <div class="date" id="date">----/--/--</div>
+    <div class="face" id="face"><span class="label">面：</span><span id="faceVal">タップで入力</span></div>
+  </div>
+  <div class="mid">
+    <div class="nowlabel">現在時刻</div>
+    <div class="clock" id="clock">--:--:--</div>
+  </div>
+  <div class="slope">
+    <div class="slopelabel">傾斜（参考値）</div>
+    <div class="slopeval" id="slopeVal">--</div>
+    <div class="slopesub" id="slopeSub">下のボタンで計測開始</div>
+    <div class="permit" id="permitBtn" style="display:none;">タップしてセンサーを許可</div>
+  </div>
+  <div class="bottom">
+    <div class="elapsedlabel">散水からの経過</div>
+    <div class="elapsed" id="elapsed">0:00</div>
+    <div class="elapsedsub" id="startedAt">未スタート</div>
+  </div>
+  <div class="bar">
+    <button id="startBtn">散水開始</button>
+    <button class="ghost" id="pauseBtn">一時停止</button>
+    <button class="warn" id="resetBtn">リセット</button>
+    <button class="ghost" id="zeroBtn">傾斜ゼロ補正</button>
+  </div>
+  <div class="modal" id="modal">
+    <div class="modal-box">
+      <p>面番号を入力</p>
+      <input type="text" id="faceInput" placeholder="例：9面 / A-3" autocomplete="off">
+      <div class="mbtns">
+        <button class="cancel" id="mCancel">キャンセル</button>
+        <button class="ok" id="mOk">決定</button>
+      </div>
+    </div>
+  </div>
+<script>
+  let wakeLock = null;
+  async function keepAwake(){ try { if ('wakeLock' in navigator) wakeLock = await navigator.wakeLock.request('screen'); } catch(e){} }
+  keepAwake();
+  document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='visible') keepAwake(); });
+  const z = n => String(n).padStart(2,'0');
+  function updateClock(){
+    const d = new Date();
+    document.getElementById('date').textContent = d.getFullYear()+'/'+z(d.getMonth()+1)+'/'+z(d.getDate())+' ('+['日','月','火','水','木','金','土'][d.getDay()]+')';
+    document.getElementById('clock').textContent = z(d.getHours())+':'+z(d.getMinutes())+':'+z(d.getSeconds());
+  }
+  updateClock(); setInterval(updateClock, 250);
+  let startTime = null, paused = false, pausedAccum = 0, pauseStart = null;
+  const elapsedEl = document.getElementById('elapsed');
+  const startedAtEl = document.getElementById('startedAt');
+  const pauseBtn = document.getElementById('pauseBtn');
+  function fmtElapsed(ms){ const t=Math.floor(ms/1000),h=Math.floor(t/3600),m=Math.floor((t%3600)/60),s=t%60; return h>0?h+':'+z(m)+':'+z(s):m+':'+z(s); }
+  function updateElapsed(){ if(startTime===null||paused) return; elapsedEl.textContent = fmtElapsed(Date.now()-startTime-pausedAccum); }
+  setInterval(updateElapsed, 250);
+  document.getElementById('startBtn').addEventListener('click', ()=>{
+    const d=new Date(); startTime=Date.now(); pausedAccum=0; paused=false; pauseStart=null;
+    pauseBtn.textContent='一時停止';
+    startedAtEl.textContent='散水: '+z(d.getHours())+':'+z(d.getMinutes())+':'+z(d.getSeconds())+' から';
+    elapsedEl.textContent='0:00';
+  });
+  pauseBtn.addEventListener('click', ()=>{
+    if(startTime===null) return;
+    if(!paused){ paused=true; pauseStart=Date.now(); pauseBtn.textContent='再開'; }
+    else { paused=false; pausedAccum+=Date.now()-pauseStart; pauseBtn.textContent='一時停止'; }
+  });
+  document.getElementById('resetBtn').addEventListener('click', ()=>{
+    startTime=null; paused=false; pausedAccum=0; pauseStart=null;
+    elapsedEl.textContent='0:00'; startedAtEl.textContent='未スタート'; pauseBtn.textContent='一時停止';
+  });
+  let zeroOffset = 0, lastAngle = null, smooth = null;
+  const slopeVal = document.getElementById('slopeVal');
+  const slopeSub = document.getElementById('slopeSub');
+  const permitBtn = document.getElementById('permitBtn');
+  function handleOrientation(e){
+    const beta=e.beta||0, gamma=e.gamma||0;
+    const rad = Math.atan( Math.sqrt(Math.tan(beta*Math.PI/180)**2 + Math.tan(gamma*Math.PI/180)**2) );
+    let angle = rad*180/Math.PI;
+    smooth = (smooth===null)?angle:smooth*0.8+angle*0.2;
+    lastAngle = smooth; render();
+  }
+  function render(){
+    if(lastAngle===null) return;
+    const a = lastAngle - zeroOffset;
+    const pct = Math.tan(a*Math.PI/180)*100;
+    const aAbs = Math.abs(a);
+    slopeVal.textContent = a.toFixed(1)+'° / '+pct.toFixed(1)+'%';
+    slopeSub.className='slopesub';
+    if(aAbs<0.4){ slopeSub.textContent='ほぼ水平（勾配不足の疑い）'; slopeSub.classList.add('flat'); }
+    else if(aAbs>=0.6){ slopeSub.textContent='勾配あり（向きは要確認）'; slopeSub.classList.add('ok'); }
+    else { slopeSub.textContent='勾配が小さめ'; slopeSub.classList.add('flat'); }
+  }
+  function startSensor(){
+    window.addEventListener('deviceorientation', handleOrientation);
+    slopeSub.textContent='計測中…棒の上に置いてください';
+    permitBtn.style.display='none';
+  }
+  function initSensor(){
+    if(typeof DeviceOrientationEvent!=='undefined' && typeof DeviceOrientationEvent.requestPermission==='function'){
+      permitBtn.style.display='block';
+      slopeSub.textContent='センサー許可が必要です';
+      permitBtn.addEventListener('click', ()=>{
+        DeviceOrientationEvent.requestPermission().then(state=>{
+          if(state==='granted') startSensor();
+          else slopeSub.textContent='許可されませんでした';
+        }).catch(()=>{ slopeSub.textContent='許可エラー'; });
+      });
+    } else if(typeof DeviceOrientationEvent!=='undefined'){ startSensor(); }
+    else { slopeVal.textContent='非対応'; slopeSub.textContent='この端末は傾斜センサー非対応'; }
+  }
+  initSensor();
+  document.getElementById('zeroBtn').addEventListener('click', ()=>{
+    if(lastAngle!==null){ zeroOffset=lastAngle; slopeSub.textContent='ゼロ補正しました'; setTimeout(render,600); }
+  });
+  const modal = document.getElementById('modal');
+  const faceInput = document.getElementById('faceInput');
+  document.getElementById('faceArea').addEventListener('click', ()=>{
+    faceInput.value=(document.getElementById('faceVal').textContent==='タップで入力')?'':document.getElementById('faceVal').textContent;
+    modal.classList.add('show'); setTimeout(()=>faceInput.focus(),100);
+  });
+  document.getElementById('mOk').addEventListener('click', ()=>{
+    const v=faceInput.value.trim();
+    document.getElementById('faceVal').textContent=v||'タップで入力';
+    modal.classList.remove('show');
+  });
+  document.getElementById('mCancel').addEventListener('click', ()=> modal.classList.remove('show'));
+  faceInput.addEventListener('keydown', e=>{ if(e.key==='Enter') document.getElementById('mOk').click(); });
+</script>
+</body>
+</html>
